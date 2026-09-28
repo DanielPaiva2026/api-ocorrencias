@@ -35,9 +35,10 @@ export class ClientesService {
   }
 
   update(id: string, data: any) {
+    const { id: _id, postos_de_trabalho, criado_em, atualizado_em, ocorrencias, ...clienteData } = data;
     return this.prisma.dBCliente.update({
       where: { id },
-      data
+      data: clienteData
     });
   }  async previewContract(file: Express.Multer.File) {
     const pdfData = await pdf(file.buffer);
@@ -68,6 +69,7 @@ export class ClientesService {
             properties: {
               funcao: { type: Type.STRING, description: 'L para Limpeza, P para Porteiro, E para Encarregado, S para Supervisor, M para Manutenção, J para Jardinagem' },
               turno: { type: Type.STRING, description: 'D para Diurno, N para Noturno' },
+              descricao_detalhada: { type: Type.STRING, description: 'O que vier escrito como detalhe da escala, ex: "Posto de segunda a sábado com 7h e 20 min", "12x26 diurno", etc. Nulo se não houver.' },
               escala_tipo: { type: Type.STRING, description: 'A para 12x36, B para 44hs 6x1, C para 44hs 5x2, ou string Parcial caso seja diferente' },
               quantidade: { type: Type.INTEGER, description: 'Quantidade de postos' },
               cobertura_tipo: { type: Type.STRING, description: 'Se escala B ou C: FIXO (cobre dom/feriado com posto extra), REVEZAMENTO (trabalha dom/fer, folga na semana), ou NENHUMA. Nulo se não se aplicar.' }
@@ -84,7 +86,7 @@ ${text}
 Retorne um JSON com os dados do cliente e os postos de trabalho. 
 Identifique a razão social (ou nome principal do contratante) no campo razao_social.
 No campo empresa_contratada, coloque 'FALCAO' se o contratado for FALCAO PAIVA ou AGENTS. Coloque 'MACHADO' se for MACHADO SOLUCOES.
-Para cada posto de trabalho, identifique a função, turno, escala e quantidade solicitada. Se a escala for 6x1 (B) ou 5x2 (C), identifique o cobertura_tipo: "FIXO" se exigir folguista para domingos e feriados, "REVEZAMENTO" se a pessoa trabalha domingo/feriado e folga na semana, ou "NENHUMA" se não houver cobertura.
+Para cada posto de trabalho, identifique a função, turno, escala, quantidade solicitada e extraia a descrição exata da escala no campo descricao_detalhada (ex: "Posto de 2ª a Sábado com folgas aos domingos"). Se a escala for 6x1 (B) ou 5x2 (C), identifique o cobertura_tipo: "FIXO" se exigir folguista para domingos e feriados, "REVEZAMENTO" se a pessoa trabalha domingo/feriado e folga na semana, ou "NENHUMA" se não houver cobertura.
 `;
 
     let result;
@@ -119,7 +121,7 @@ Para cada posto de trabalho, identifique a função, turno, escala e quantidade 
     const data = JSON.parse(result.text || '{}');
     
     // Tratamento para não retornar null
-    const sanitizeStr = (val: any) => val ? String(val).trim() : "";
+    const sanitizeStr = (val: any) => val && String(val).toLowerCase() !== "null" ? String(val).trim() : "";
     
     data.razao_social = sanitizeStr(data.razao_social);
     data.cnpj = sanitizeStr(data.cnpj);
@@ -249,7 +251,7 @@ Para cada posto de trabalho, identifique a função, turno, escala e quantidade 
           postosParaInserir.push({
             codigo: codigoPosto,
             funcao: posto.funcao_nome || 'Limpeza',
-            descricao_escala: posto.turno === 'D' ? 'Diurno' : 'Noturno',
+            descricao_escala: posto.descricao_detalhada || (posto.turno === "D" ? "Diurno" : "Noturno"),
             tipo_escala: tipoEscalaReal,
             exige_nr32: false,
             exige_nr35: false,
@@ -261,7 +263,7 @@ Para cada posto de trabalho, identifique a função, turno, escala e quantidade 
              postosParaInserir.push({
                 codigo: `${codigoPosto}-DOM`,
                 funcao: (posto.funcao_nome || 'Limpeza') + ' (Cobertura)',
-                descricao_escala: posto.turno === 'D' ? 'Diurno' : 'Noturno',
+                descricao_escala: posto.descricao_detalhada || (posto.turno === "D" ? "Diurno" : "Noturno"),
                 tipo_escala: 'Cobertura',
                 exige_nr32: false,
                 exige_nr35: false,
@@ -272,7 +274,7 @@ Para cada posto de trabalho, identifique a função, turno, escala e quantidade 
              postosParaInserir.push({
                 codigo: `${codigoPosto}-FER`,
                 funcao: (posto.funcao_nome || 'Limpeza') + ' (Cobertura)',
-                descricao_escala: posto.turno === 'D' ? 'Diurno' : 'Noturno',
+                descricao_escala: posto.descricao_detalhada || (posto.turno === "D" ? "Diurno" : "Noturno"),
                 tipo_escala: 'Cobertura',
                 exige_nr32: false,
                 exige_nr35: false,
