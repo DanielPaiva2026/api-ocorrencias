@@ -35,12 +35,34 @@ export class ClientesService {
   }
 
   update(id: string, data: any) {
-    const { id: _id, postos_de_trabalho, criado_em, atualizado_em, ocorrencias, ...clienteData } = data;
+    const {
+      id: _id,
+      postos_de_trabalho,
+      servicos_extras,
+      usuarios,
+      descontos,
+      criado_em,
+      atualizado_em,
+      ocorrencias,
+      ...clienteData
+    } = data;
+
+    if (clienteData.nome_razao !== undefined) {
+      const trimmedNome = String(clienteData.nome_razao || '').trim();
+      if (!trimmedNome) {
+        delete clienteData.nome_razao;
+      } else {
+        clienteData.nome_razao = trimmedNome;
+      }
+    }
+
     return this.prisma.dBCliente.update({
       where: { id },
       data: clienteData
     });
-  }  async previewContract(file: Express.Multer.File) {
+  }
+
+  async previewContract(file: Express.Multer.File) {
     const pdfData = await pdf(file.buffer);
     const text = pdfData.text;
 
@@ -166,10 +188,14 @@ Para cada posto de trabalho, identifique a função, turno, escala, quantidade s
     }
     const newCodigo = `${prefix}${String(nextNumber).padStart(3, '0')}`;
 
+    const nomeApresentacao = (data.nome_razao || data.razao_social || 'Desconhecido').trim();
+    const razaoSocial = (data.razao_social || data.nome_razao || '').trim();
+
     return this.prisma.dBCliente.create({
       data: {
         codigo: newCodigo,
-        nome_razao: data.razao_social || 'Desconhecido',
+        nome_razao: nomeApresentacao,
+        razao_social: razaoSocial,
         cnpj: data.cnpj || "",
         endereco: data.endereco || "",
         responsavel: data.responsavel || "",
@@ -287,10 +313,14 @@ Para cada posto de trabalho, identifique a função, turno, escala, quantidade s
       }
     }
 
+    const nomeApresentacao = (data.nome_razao || data.razao_social || 'Desconhecido').trim();
+    const razaoSocial = (data.razao_social || data.nome_razao || '').trim();
+
     const novoCliente = await this.prisma.dBCliente.create({
       data: {
         codigo: newCodigo,
-        nome_razao: data.razao_social || 'Desconhecido',
+        nome_razao: nomeApresentacao,
+        razao_social: razaoSocial,
         cnpj: data.cnpj || "",
         endereco: data.endereco || "",
         responsavel: data.responsavel || "",
