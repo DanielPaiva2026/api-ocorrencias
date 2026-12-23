@@ -105,6 +105,17 @@ export class PostosDeTrabalhoService {
   }
 
   update(id: string, data: any) {
+    const parseNullableFloat = (v: any) => {
+      if (v === undefined || v === null || String(v).trim() === '') return null;
+      const n = Number(String(v).replace(',', '.'));
+      return Number.isFinite(n) ? n : null;
+    };
+    const parseNullableInt = (v: any) => {
+      if (v === undefined || v === null || String(v).trim() === '') return null;
+      const n = parseInt(String(v), 10);
+      return Number.isFinite(n) ? n : null;
+    };
+
     return this.prisma.postoDeTrabalho.update({
       where: { id },
       data: {
@@ -119,6 +130,13 @@ export class PostosDeTrabalhoService {
         exige_nr32: data.exige_nr32 === true || String(data.exige_nr32) === 'true',
         exige_nr35: data.exige_nr35 === true || String(data.exige_nr35) === 'true',
         horas_diarias: data.horas_diarias,
+        horario_entrada: data.horario_entrada !== undefined ? (data.horario_entrada || null) : undefined,
+        horario_saida: data.horario_saida !== undefined ? (data.horario_saida || null) : undefined,
+        tolerancia_minutos: data.tolerancia_minutos !== undefined ? (parseNullableInt(data.tolerancia_minutos) ?? 15) : undefined,
+        dias_semana: data.dias_semana !== undefined ? (data.dias_semana || null) : undefined,
+        latitude: data.latitude !== undefined ? parseNullableFloat(data.latitude) : undefined,
+        longitude: data.longitude !== undefined ? parseNullableFloat(data.longitude) : undefined,
+        raio_cerca_metros: data.raio_cerca_metros !== undefined ? parseNullableInt(data.raio_cerca_metros) : undefined,
         data_base_escala_12x36: data.data_base_escala_12x36
       }
     });

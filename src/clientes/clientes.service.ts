@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import axios from 'axios';
 import { PrismaService } from '../prisma/prisma.service';
 import { GoogleGenAI, Type, Schema } from '@google/genai';
 const pdf = require('pdf-parse');
@@ -34,6 +35,66 @@ export class ClientesService {
     });
   }
 
+  private parseNullableFloat(v: any): number | null {
+    if (v === undefined || v === null || String(v).trim() === '') return null;
+    const n = Number(String(v).replace(',', '.'));
+    return Number.isFinite(n) ? n : null;
+  }
+
+  private parseNullableInt(v: any): number | null {
+    if (v === undefined || v === null || String(v).trim() === '') return null;
+    const n = parseInt(String(v), 10);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  async geocodificarEndereco(data: {
+    endereco?: string;
+    numero?: string;
+    bairro?: string;
+    cidade?: string;
+    uf?: string;
+    cep?: string;
+  }) {
+    const queries: string[] = [];
+    const logradouroNumero = [data.endereco, data.numero].filter(Boolean).join(', ');
+    if (logradouroNumero && data.cidade) {
+      queries.push([logradouroNumero, data.bairro, data.cidade, data.uf, 'Brasil'].filter(Boolean).join(', '));
+      queries.push([logradouroNumero, data.cidade, data.uf, 'Brasil'].filter(Boolean).join(', '));
+    }
+    if (data.endereco && data.cidade) {
+      queries.push([data.endereco, data.cidade, data.uf, 'Brasil'].filter(Boolean).join(', '));
+    }
+    if (data.cep) {
+      const cepLimpo = data.cep.replace(/\D/g, '');
+      if (cepLimpo.length === 8) {
+        queries.push([`${cepLimpo.slice(0, 5)}-${cepLimpo.slice(5)}`, data.cidade, data.uf, 'Brasil'].filter(Boolean).join(', '));
+      }
+    }
+
+    for (const q of queries) {
+      try {
+        const res = await axios.get('https://nominatim.openstreetmap.org/search', {
+          params: { q, format: 'json', limit: 1, countrycodes: 'br' },
+          headers: { 'User-Agent': 'AlpiSerra-Ocorrencias/1.0' },
+          timeout: 8000,
+        });
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          const hit = res.data[0];
+          return {
+            encontrado: true,
+            latitude: Number(parseFloat(hit.lat).toFixed(6)),
+            longitude: Number(parseFloat(hit.lon).toFixed(6)),
+            display_name: hit.display_name,
+          };
+        }
+      } catch {
+        // tenta próxima variação de endereço
+      }
+    }
+
+    return { encontrado: false, latitude: null, longitude: null, display_name: null };
+  }
+
   update(id: string, data: any) {
     const {
       id: _id,
@@ -54,6 +115,16 @@ export class ClientesService {
       } else {
         clienteData.nome_razao = trimmedNome;
       }
+    }
+
+    if (clienteData.latitude !== undefined) {
+      clienteData.latitude = this.parseNullableFloat(clienteData.latitude);
+    }
+    if (clienteData.longitude !== undefined) {
+      clienteData.longitude = this.parseNullableFloat(clienteData.longitude);
+    }
+    if (clienteData.raio_cerca_metros !== undefined) {
+      clienteData.raio_cerca_metros = this.parseNullableInt(clienteData.raio_cerca_metros) ?? 200;
     }
 
     return this.prisma.dBCliente.update({
@@ -207,6 +278,9 @@ Para cada posto de trabalho, identifique a função, turno, escala, quantidade s
         cidade: data.cidade || "",
         uf: data.uf || "",
         observacao: data.observacao || "",
+        latitude: this.parseNullableFloat(data.latitude),
+        longitude: this.parseNullableFloat(data.longitude),
+        raio_cerca_metros: this.parseNullableInt(data.raio_cerca_metros) ?? 200,
         status: 'Ativo'
       }
     });
@@ -221,6 +295,13 @@ Para cada posto de trabalho, identifique a função, turno, escala, quantidade s
         tipo_escala: data.tipo_escala || null,
         funcao: data.funcao || null,
         horas_diarias: data.horas_diarias || null,
+        horario_entrada: data.horario_entrada || null,
+        horario_saida: data.horario_saida || null,
+        tolerancia_minutos: this.parseNullableInt(data.tolerancia_minutos) ?? 15,
+        dias_semana: data.dias_semana || null,
+        latitude: this.parseNullableFloat(data.latitude),
+        longitude: this.parseNullableFloat(data.longitude),
+        raio_cerca_metros: this.parseNullableInt(data.raio_cerca_metros),
         exige_nr32: data.exige_nr32 === true || String(data.exige_nr32) === 'true',
         exige_nr35: data.exige_nr35 === true || String(data.exige_nr35) === 'true',
         status: data.status || 'Ativo',
@@ -234,7 +315,27 @@ Para cada posto de trabalho, identifique a função, turno, escala, quantidade s
   async updatePosto(id: string, data: any) {
     return this.prisma.postoDeTrabalho.update({
       where: { id },
-      data
+      data: {
+        codigo: data.codigo,
+        descricao_escala: data.descricao_escala !== undefined ? (data.descricao_escala || null) : undefined,
+        tipo_escala: data.tipo_escala !== undefined ? (data.tipo_escala || null) : undefined,
+        funcao: data.funcao !== undefined ? (data.funcao || null) : undefined,
+        horas_diarias: data.horas_diarias !== undefined ? (data.horas_diarias || null) : undefined,
+        horario_entrada: data.horario_entrada !== undefined ? (data.horario_entrada || null) : undefined,
+        horario_saida: data.horario_saida !== undefined ? (data.horario_saida || null) : undefined,
+        tolerancia_minutos: data.tolerancia_minutos !== undefined ? (this.parseNullableInt(data.tolerancia_minutos) ?? 15) : undefined,
+        dias_semana: data.dias_semana !== undefined ? (data.dias_semana || null) : undefined,
+        latitude: data.latitude !== undefined ? this.parseNullableFloat(data.latitude) : undefined,
+        longitude: data.longitude !== undefined ? this.parseNullableFloat(data.longitude) : undefined,
+        raio_cerca_metros: data.raio_cerca_metros !== undefined ? this.parseNullableInt(data.raio_cerca_metros) : undefined,
+        exige_nr32: data.exige_nr32 !== undefined ? (data.exige_nr32 === true || String(data.exige_nr32) === 'true') : undefined,
+        exige_nr35: data.exige_nr35 !== undefined ? (data.exige_nr35 === true || String(data.exige_nr35) === 'true') : undefined,
+        status: data.status,
+        tipo_cobertura: data.tipo_cobertura !== undefined ? (data.tipo_cobertura || null) : undefined,
+        par_impar: data.par_impar !== undefined ? (data.par_impar || null) : undefined,
+        cobertura_de: data.cobertura_de !== undefined ? (data.cobertura_de || null) : undefined,
+        data_base_escala_12x36: data.data_base_escala_12x36 !== undefined ? (data.data_base_escala_12x36 || null) : undefined,
+      }
     });
   }
 

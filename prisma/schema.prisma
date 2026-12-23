@@ -31,6 +31,9 @@ model DBCliente {
   numero               String?
   razao_social         String?
   uf                   String?
+  latitude             Float?
+  longitude            Float?
+  raio_cerca_metros    Int                   @default(200)
   postos_de_trabalho   PostoDeTrabalho[]
   servicos_extras      ServicoExtraCliente[]
   usuarios             Usuario[]
@@ -128,6 +131,13 @@ model PostoDeTrabalho {
     tipo_escala            String?
     funcao                 String?
   horas_diarias          String?
+  horario_entrada        String?
+  horario_saida          String?
+  tolerancia_minutos     Int                  @default(15)
+  dias_semana            String?
+  latitude               Float?
+  longitude              Float?
+  raio_cerca_metros      Int?
   criado_em              DateTime             @default(now())
   atualizado_em          DateTime             @updatedAt
   exige_nr32             Boolean              @default(false)

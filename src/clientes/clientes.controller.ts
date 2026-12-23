@@ -31,6 +31,11 @@ export class ClientesController {
     return this.clientesService.createManual(data);
   }
 
+  @Post('geocodificar')
+  geocodificar(@Body() data: any) {
+    return this.clientesService.geocodificarEndereco(data);
+  }
+
   @Post(':id/postos')
   createPostoManual(@Param('id') id: string, @Body() data: any) {
     return this.clientesService.createPostoManual(id, data);
