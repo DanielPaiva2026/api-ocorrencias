@@ -38,6 +38,8 @@ model DBCliente {
   servicos_extras      ServicoExtraCliente[]
   usuarios             Usuario[]
   descontos            DescontoCliente[]
+  presencas            PresencaPosto[]
+  comunicados          ComunicadoClube[]
 }
 
 model Usuario {
@@ -116,11 +118,22 @@ model DBColab {
   carteira_trabalho             String?
   prazo_experiencia             String?
   nivel_atuacao                 String?
+  data_nascimento               String?
+  clube_senha_hash              String?
+  clube_ativo                   Boolean           @default(false)
+  clube_cadastrado_em           DateTime?
+  clube_numero_inscricao        Int?
+  clube_aceite_termos_em        DateTime?
   afastamentos                  Afastamento[]
   alocacoes                     Alocacao[]
   avisos_ferias                 AvisoFerias[]
   ocorrencias                   FluxoCorretivo[]
   descontos                     DescontoCliente[]
+  presencas_previstas           PresencaPosto[]   @relation("PresencaColabPrevisto")
+  presencas_realizadas          PresencaPosto[]   @relation("PresencaColabPresente")
+  lancamentos_pontos            LancamentoPonto[]
+  vouchers_folga                VoucherFolga[]
+  premiacoes                    PremiacaoCiclo[]
 }
 
 model PostoDeTrabalho {
@@ -153,6 +166,7 @@ model PostoDeTrabalho {
   cliente                DBCliente            @relation(fields: [cliente_id], references: [id])
   substituicoes_ferias   SubstituicaoFerias[]
   descontos              DescontoCliente[]
+  presencas              PresencaPosto[]
   data_base_escala_12x36 String?
 }
 
@@ -183,10 +197,12 @@ model FluxoCorretivo {
   motivo_falta       String?
   origem_informacao  String?
   prazo_documento    DateTime?
-  url_documento      String?
-  servico_extra_id   String?
-  colab              DBColab?             @relation(fields: [colab_id], references: [id])
-  servico_extra      ServicoExtraCliente? @relation(fields: [servico_extra_id], references: [id])
+  url_documento       String?
+  servico_extra_id    String?
+  aviso_previo_dias   Int?
+  isenta_perda_pontos Boolean              @default(false)
+  colab               DBColab?             @relation(fields: [colab_id], references: [id])
+  servico_extra       ServicoExtraCliente? @relation(fields: [servico_extra_id], references: [id])
 }
 
 model Afastamento {
@@ -272,5 +288,122 @@ model AtendimentoWhatsapp {
   dados_coletados Json?
   criado_em       DateTime @default(now())
   atualizado_em   DateTime @updatedAt
+}
+
+// =========================================================================
+// CLUBE ALPISERRA & MONITORAMENTO DE PRESENÇA
+// =========================================================================
+
+model ConfiguracaoClube {
+  id                              String   @id @default("default")
+  campanha_30_ativa               Boolean  @default(false) // Inicia FALSE (Modo Teste)
+  campanha_30_limite              Int      @default(30)
+  campanha_30_validade_meses      Int      @default(6)
+  campanha_30_antecedencia_dias   Int      @default(30)
+  meta_pontos_bimestre            Int      @default(200)
+  antecedencia_ausencia_sem_perda Int      @default(7)
+  janela_checkin_antes_min        Int      @default(60)
+  janela_checkin_depois_min       Int      @default(120)
+  atualizado_em                   DateTime @updatedAt
+}
+
+model RegraPontuacao {
+  id            String   @id @default(uuid())
+  codigo        String   @unique
+  titulo        String
+  descricao     String?
+  pontos        Int
+  ativo         Boolean  @default(true)
+  criado_em     DateTime @default(now())
+  atualizado_em DateTime @updatedAt
+}
+
+model PresencaPosto {
+  id                 String          @id @default(uuid())
+  data               DateTime
+  data_ref           String // YYYY-MM-DD (America/Sao_Paulo)
+  posto_id           String
+  cliente_id         String
+  colab_previsto_id  String?
+  colab_presente_id  String?
+  horario_previsto   String?
+  horario_checkin    DateTime?
+  status             String          @default("AGUARDANDO")
+  origem             String          @default("SISTEMA")
+  latitude_checkin   Float?
+  longitude_checkin  Float?
+  precisao_gps       Float?
+  distancia_metros   Int?
+  dentro_da_cerca    Boolean?
+  observacao         String?
+  ocorrencia_id      String?
+  validado_por       String?
+  criado_em          DateTime        @default(now())
+  atualizado_em      DateTime        @updatedAt
+  posto              PostoDeTrabalho @relation(fields: [posto_id], references: [id])
+  cliente            DBCliente       @relation(fields: [cliente_id], references: [id])
+  colab_previsto     DBColab?        @relation("PresencaColabPrevisto", fields: [colab_previsto_id], references: [id])
+  colab_presente     DBColab?        @relation("PresencaColabPresente", fields: [colab_presente_id], references: [id])
+
+  @@unique([posto_id, data_ref])
+}
+
+model LancamentoPonto {
+  id              String   @id @default(uuid())
+  colab_id        String
+  regra_codigo    String
+  pontos          Int
+  referencia_data String // YYYY-MM-DD
+  bimestre        Int // 1 a 6
+  ano             Int
+  descricao       String
+  origem_id       String?
+  criado_em       DateTime @default(now())
+  colab           DBColab  @relation(fields: [colab_id], references: [id])
+}
+
+model VoucherFolga {
+  id                    String    @id @default(uuid())
+  colab_id              String
+  tipo                  String // PRIMEIROS_30 | FUNCIONARIO_BIMESTRE
+  numero_inscricao      Int?
+  periodo_referencia    String?
+  emitido_em            DateTime  @default(now())
+  valido_ate            DateTime
+  antecedencia_min_dias Int       @default(30)
+  data_solicitada       DateTime?
+  observacao_colab      String?
+  observacao_rh         String?
+  status                String    @default("DISPONIVEL")
+  atualizado_em         DateTime  @updatedAt
+  colab                 DBColab   @relation(fields: [colab_id], references: [id])
+}
+
+model PremiacaoCiclo {
+  id                   String   @id @default(uuid())
+  tipo                 String // BIMESTRAL | ANUAL
+  periodo              String // Ex: "2027-B1" ou "2027"
+  colab_id             String
+  pontuacao_final      Int
+  bonus_anual_aplicado Int      @default(0)
+  brinde_ou_premio     String?
+  anunciado_em         DateTime @default(now())
+  observacao           String?
+  colab                DBColab  @relation(fields: [colab_id], references: [id])
+
+  @@unique([tipo, periodo, colab_id])
+}
+
+model ComunicadoClube {
+  id           String     @id @default(uuid())
+  titulo       String
+  mensagem     String
+  categoria    String     @default("AVISO") // CESTA_BASICA | DATA_COMEMORATIVA | AVISO | PREMIACAO
+  cliente_id   String?
+  imagem_url   String?
+  ativo        Boolean    @default(true)
+  publicado_em DateTime   @default(now())
+  criado_em    DateTime   @default(now())
+  cliente      DBCliente? @relation(fields: [cliente_id], references: [id])
 }
 

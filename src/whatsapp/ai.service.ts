@@ -1,9 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import OpenAI from 'openai';
 import { WhatsappService } from './whatsapp.service';
 
 import { DisponibilidadeService } from '../disponibilidade/disponibilidade.service';
+import { ClubeService } from '../clube/clube.service';
 
 @Injectable()
 export class AiService {
@@ -16,7 +17,9 @@ export class AiService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly disponibilidadeService: DisponibilidadeService
+    private readonly disponibilidadeService: DisponibilidadeService,
+    @Inject(forwardRef(() => ClubeService))
+    private readonly clubeService: ClubeService,
   ) {
     if (process.env.OPENAI_API_KEY) {
       this.openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
@@ -278,6 +281,20 @@ Missão:
                 const historico = '1 atraso nos últimos 90 dias'; // FIXME: Real history lookup
                 await this.whatsappService.sendTemplateMessage(this.SUPERVISOR_PHONE, 'aviso_supervisor_atraso', [args.nome, args.posto, args.previsao_chegada, historico]);
                 await this.injectSupervisorContext(args.nome, args.posto, args.previsao_chegada, 'ATRASO');
+
+                const colabMatch = await this.prisma.dBColab.findFirst({
+                  where: { nome: { contains: args.nome, mode: 'insensitive' } },
+                });
+                if (colabMatch) {
+                  await this.clubeService.sincronizarOcorrenciaComPresencaEPontos({
+                    colabId: colabMatch.id,
+                    tipo: 'Atraso',
+                    data: new Date(),
+                    origem: 'WHATSAPP',
+                    observacao: `Previsão: ${args.previsao_chegada} (WhatsApp)`,
+                  });
+                }
+
                 functionResult = 'O supervisor foi notificado com sucesso. Diga ao colaborador para aguardar.';
               } catch (err: any) {
                 functionResult = 'Erro ao notificar o supervisor via sistema.';
@@ -289,6 +306,21 @@ Missão:
                 const historico = 'Sem faltas nos últimos 90 dias'; // FIXME: Real history lookup
                 await this.whatsappService.sendTemplateMessage(this.SUPERVISOR_PHONE, 'aviso_supervisor_falta', [args.nome, args.posto, args.motivo, historico]);
                 await this.injectSupervisorContext(args.nome, args.posto, args.motivo, 'FALTA');
+
+                const colabMatch = await this.prisma.dBColab.findFirst({
+                  where: { nome: { contains: args.nome, mode: 'insensitive' } },
+                });
+                if (colabMatch) {
+                  await this.clubeService.sincronizarOcorrenciaComPresencaEPontos({
+                    colabId: colabMatch.id,
+                    tipo: 'Falta',
+                    data: new Date(),
+                    origem: 'WHATSAPP',
+                    observacao: `${args.motivo} (WhatsApp)`,
+                    documentoEntregue: Boolean(args.tem_atestado),
+                  });
+                }
+
                 functionResult = 'O supervisor foi notificado com sucesso. Diga ao colaborador para aguardar.';
               } catch (err: any) {
                 functionResult = 'Erro ao notificar o supervisor via sistema.';

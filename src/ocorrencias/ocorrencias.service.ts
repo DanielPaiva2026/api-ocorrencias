@@ -1,13 +1,16 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 import { WhatsappService } from '../whatsapp/whatsapp.service';
+import { ClubeService } from '../clube/clube.service';
 
 @Injectable()
 export class OcorrenciasService {
   constructor(
     private prisma: PrismaService,
-    private whatsapp: WhatsappService
+    private whatsapp: WhatsappService,
+    @Inject(forwardRef(() => ClubeService))
+    private clubeService: ClubeService,
   ) {}
 
   private async getHorarioEntradaColab(tx: any, colabId: string): Promise<{ hora: number, minuto: number }> {
@@ -64,6 +67,17 @@ export class OcorrenciasService {
       } catch (e) {
         console.error('Erro ao enviar whatsapp da catraca:', e);
       }
+
+      await this.clubeService.sincronizarOcorrenciaComPresencaEPontos({
+        colabId: ocorrencia.colab_id,
+        tipo: ocorrencia.tipo,
+        data: ocorrencia.data,
+        origem: ocorrencia.origem || 'SISTEMA',
+        observacao: ocorrencia.observacao,
+        ocorrenciaId: ocorrencia.id,
+        isentaPerdaPontos: ocorrencia.isenta_perda_pontos,
+        documentoEntregue: ocorrencia.documento_entregue,
+      });
     }
 
     return ocorrencia;
@@ -109,6 +123,19 @@ export class OcorrenciasService {
         origem: 'WHATSAPP',
       }
     });
+
+    if (novaOcorrencia.colab_id) {
+      await this.clubeService.sincronizarOcorrenciaComPresencaEPontos({
+        colabId: novaOcorrencia.colab_id,
+        tipo: novaOcorrencia.tipo,
+        data: novaOcorrencia.data,
+        origem: 'WHATSAPP',
+        observacao: novaOcorrencia.observacao,
+        ocorrenciaId: novaOcorrencia.id,
+        isentaPerdaPontos: novaOcorrencia.isenta_perda_pontos,
+        documentoEntregue: novaOcorrencia.documento_entregue,
+      });
+    }
 
     return novaOcorrencia;
   }

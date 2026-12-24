@@ -22,6 +22,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
 import { RelatoriosModule } from './relatorios/relatorios.module';
 import { WhatsappModule } from './whatsapp/whatsapp.module';
 import { AlertasModule } from './alertas/alertas.module';
+import { ClubeModule } from './clube/clube.module';
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { AlertasModule } from './alertas/alertas.module';
     RelatoriosModule,
     WhatsappModule,
     AlertasModule,
+    ClubeModule,
   ],
   controllers: [AppController],
   providers: [AppService],
